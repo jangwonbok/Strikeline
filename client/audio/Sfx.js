@@ -231,6 +231,15 @@ export class Sfx {
     this._noise(t, 1.6, { freq: 260, gain: 0.8, attack: 0.01, sweepTo: 60, dest });
     this._tone(t, 0.5, { freq: 75, to: 28, gain: 1, dest });
     this._noise(t + 0.05, 1.2, { type: 'bandpass', freq: 900, q: 0.8, gain: 0.18, attack: 0.08, sweepTo: 300, dest });
+    // 날카로운 첫 파열음 (가까울수록 또렷)
+    if (far < 0.6) this._noise(t, 0.06, { type: 'highpass', freq: 2500, gain: 0.9 * (1 - far), dest });
+    // 길게 울리는 잔향
+    this._noise(t + 0.15, 2.6, { freq: 180, gain: 0.35, attack: 0.25, sweepTo: 50, dest });
+    // 흙·파편이 떨어지는 소리
+    if (far < 0.8) for (let i = 0; i < 7; i++) {
+      const d = 0.45 + Math.random() * 1.1;
+      this._noise(t + d, 0.05 + Math.random() * 0.05, { type: 'bandpass', freq: 1800 + Math.random() * 2500, q: 2, gain: (0.08 + Math.random() * 0.1) * (1 - far), dest });
+    }
   }
 
   /** 연막 분출: 쉬익 하는 긴 바람 소리 */

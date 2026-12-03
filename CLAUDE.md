@@ -74,7 +74,7 @@
   완장·가슴 패치도 나 기준 색. `MatchClient.ensureView` 가 rel 결정 (개인전은 모두 적).
 - 투척 무기 (2026-12-03): 규칙 `shared/throwables.js`(수치: 신관·반경·피해·연막 반경/짙기/유지시간) + `Match.js`(throwNade·stepGrenades·explode·popSmoke·smokeBlocks).
   모든 병사 슬롯 4 HE · 5 연막 (키 4/5, G = 수류탄). 좌클릭 누름=핀, 뗌=멀리 / 우클릭=짧게. 다 던지면 이전 무기로.
-  표현 `client/render/ThrowFX.js`(날아가는 탄·폭발·연막 스프라이트), 연막 속 화면 안개 `#smoke-fog`, 봇·이름표·미니맵은 연막 너머 못 봄.
+  표현 `client/render/ThrowFX.js`(날아가는 탄 · 폭발 = 섬광·충격파 고리·불덩이(일반+가산 혼합, toneMapped false)·바닥 먼지·튕기는 파편·소용돌이 연기·그을음 · 연막 스프라이트, 카메라 가까운 연기는 투명), 가까운 폭발 화면 섬광 HUD.blast, 연막 속 화면 안개 `#smoke-fog`, 봇·이름표·미니맵은 연막 너머 못 봄.
   테스트 `tests/nade-test.mjs`.
 - 부활 무적 3초 (`SPAWN_PROTECT`): 공격해도 유지, 모든 피해 무시. 3인칭 청록 보호막(SoldierView), 내 화면 가장자리 빛 + 남은 시간.
 - 저격: M24 기본 지급(profile FREE_WEAPONS), 조준경 숨쉬기 흔들림(MatchClient sway — 실제 조준 방향에도 더해 탄착 일치), 쏜 뒤 노리쇠 동작.

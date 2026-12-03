@@ -397,6 +397,7 @@ kbd { font: 600 12px var(--mono); padding: 2px 6px; border: 1px solid rgba(255, 
 #protect-glow.show { opacity: 1; animation: shield 0.6s ease-in-out infinite alternate; }
 @keyframes shield { from { opacity: 0.45; } to { opacity: 1; } }
 /* 연막 속: 회색 안개가 화면을 덮음 (연막 안에서는 밖이 안 보임) */
+#blast-flash { position: absolute; inset: 0; opacity: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(255, 246, 220, 0.95), rgba(255, 200, 140, 0.6)); mix-blend-mode: screen; }
 #smoke-fog { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, rgba(170, 174, 178, 0.92), rgba(140, 145, 150, 0.98)); }
 #debug { position: absolute; right: 20px; top: 200px; padding: 10px 14px; white-space: pre; display: none; font: 12px/1.6 var(--mono); background: rgba(0, 0, 0, 0.6); color: #b8f5ec; }
 #reload-bar { position: absolute; left: 50%; top: calc(50% + 46px); transform: translateX(-50%); display: none; flex-direction: column; align-items: center; gap: 5px; font-size: 12px; color: var(--dim); }

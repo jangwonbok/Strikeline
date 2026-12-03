@@ -11,6 +11,7 @@ export class HUD {
     root.innerHTML = `
       <div id="smoke-fog"></div>
       <div id="damage-flash"></div>
+      <div id="blast-flash"></div>
       <div id="scope"><div class="reticle"></div></div>
       <div id="dmg-dir"></div>
       <div id="crosshair"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="dot"></i><div id="hitmarker"></div></div>
@@ -51,6 +52,7 @@ export class HUD {
     this.protectTxt = $('#protect span');
     this.protectGlow = $('#protect-glow');
     this.smokeFog = $('#smoke-fog');
+    this.blastFlash = $('#blast-flash');
     this.crossKick = 0;
     this.reloadBar = $('#reload-bar');
     this.reloadFill = $('#reload-bar i');
@@ -94,6 +96,16 @@ export class HUD {
 
   /** 사격 반동: 총 종류별로 조준선이 벌어지는 양 (px) */
   kickCross(px) { this.crossKick = Math.min(26, this.crossKick + px); }
+
+  /** 가까운 폭발 섬광 (k 0~1: 거리·바라보는 방향에 따라) */
+  blast(k) {
+    const el = this.blastFlash;
+    el.style.transition = 'none';
+    el.style.opacity = (0.85 * k).toFixed(2);
+    void el.offsetWidth;
+    el.style.transition = 'opacity 0.45s ease-out';
+    el.style.opacity = '0';
+  }
 
   /** 연막 속 화면 안개 (0~1) */
   smoke(k) {

@@ -291,7 +291,14 @@ export class MatchClient {
         this.throwFX.explode(e.x, e.y, e.z, e.radius);
         this.sfx.explode(this.spatial(e, 140));
         const d = Math.hypot(e.x - this.sm.camera.position.x, e.y - this.sm.camera.position.y, e.z - this.sm.camera.position.z);
-        if (me.alive && d < 18) this.shake = Math.max(this.shake, 1 - d / 18);
+        if (me.alive && d < 24) {
+          this.shake = Math.max(this.shake, 1 - d / 24);
+          // 섬광: 가깝고 폭발 쪽을 볼수록 강하게
+          const c = this.sm.camera, fx = -Math.sin(c.rotation.y), fz = -Math.cos(c.rotation.y);
+          const face = ((e.x - c.position.x) * fx + (e.z - c.position.z) * fz) / Math.max(0.5, d);
+          const k = (1 - d / 24) ** 1.5 * (0.35 + 0.65 * Math.max(0, face));
+          if (k > 0.05) this.hud.blast(k);
+        }
         break;
       }
       case 'smoke': {
@@ -389,8 +396,8 @@ export class MatchClient {
       let shx = 0, shy = 0;
       if (this.shake > 0.001) {
         const s = this.shake * this.shake;
-        shx = (Math.random() - 0.5) * 0.05 * s; shy = (Math.random() - 0.5) * 0.05 * s;
-        this.shake *= Math.exp(-dt * 5);
+        shx = (Math.random() - 0.5) * 0.085 * s; shy = (Math.random() - 0.5) * 0.085 * s + 0.02 * s; // 위로 튀는 느낌 조금
+        this.shake *= Math.exp(-dt * 4);
       }
       cam.position.set(x, this.smoothY, z);
       cam.rotation.set(clamp(this.input.pitch + rp + sw.p + shy, -1.55, 1.55), this.input.yaw - ry + sw.y + shx, 0);
@@ -461,7 +468,7 @@ export class MatchClient {
     this.flashLight.intensity = this.flash > 0 ? (this.scoped ? 1.2 : 6) : 0; // 조준경에선 주변 전체가 번쩍이지 않게
     this.effects.update(dt);
     this.throwFX.sync(m.grenades, alpha, dt);
-    this.throwFX.update(dt, m.time + (this.paused ? 0 : alpha * DT));
+    this.throwFX.update(dt, m.time + (this.paused ? 0 : alpha * DT), cam.position);
     tickShield(performance.now() / 1000);
     this.hud.smoke(m.smokes.length ? m.smokeAt(cam.position) : 0);
 
