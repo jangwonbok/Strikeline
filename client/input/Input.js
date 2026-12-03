@@ -72,8 +72,9 @@ export class Input {
       if (b) { this.held |= b; this.latched |= b; }
       if (e.code.startsWith('Digit')) {
         const n = Number(e.code.slice(5));
-        if (n >= 1 && n <= 4) this.slot = n - 1;
+        if (n >= 1 && n <= 5) this.slot = n - 1; // 1 주무기 · 2 보조 · 3 칼 · 4 수류탄 · 5 연막탄
       }
+      if (e.code === 'KeyG') this.slot = 3; // G: 수류탄 바로 꺼내기
       if (e.code === 'KeyQ') this.slotCmd = 'last';
       if (e.code === 'Escape') document.exitPointerLock?.();
       this.onKey?.(e.code, e);

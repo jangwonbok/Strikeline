@@ -12,6 +12,10 @@ export const PLAYER = {
   EYE_CROUCH: 1.05,
   CROUCH_RATE: 7,        // 앉기/일어서기 속도 (1/s, 약 0.14초)
   STEP_HEIGHT: 0.45,     // 자동으로 올라가는 턱 높이
+  // 공중 모서리 잡기: 점프 중 벽에 붙었을 때 발보다 MANTLE_RISE 이내 위에 윗면이 있으면 올라선다.
+  // 단, 도약한 바닥 기준 MANTLE_MAX 를 넘는 높이(1.6m 담장·컨테이너)는 못 넘는다.
+  MANTLE_RISE: 0.55,
+  MANTLE_MAX: 1.45,
   MAX_HP: 100,
 };
 
@@ -23,7 +27,7 @@ export const MOVE = {
   GROUND_DECEL: 38,      // 키를 놓았을 때 감속
   AIR_ACCEL: 9,          // 공중 방향 전환
   GRAVITY: 20,
-  JUMP_VELOCITY: 6.75,   // 30Hz 틱 계산 기준 점프 높이 ≈ 1.03m, 체공 ≈ 0.67초
+  JUMP_VELOCITY: 7.2,    // 30Hz 틱 계산 기준 점프 높이 ≈ 1.2m, 체공 ≈ 0.72초 (상자·낮은 벽 1.1~1.4m 를 모서리 잡기와 함께 넘음)
   MAX_FALL: 30,
   FALL_DMG_SPEED: 12.65, // 4m 낙하 시 착지 속도. 이보다 빠르면 피해
   FALL_DMG_PER_MS: 10,   // 초과 속도 1m/s 당 피해

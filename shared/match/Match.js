@@ -10,10 +10,11 @@ import { createArsenal, stepArsenal, curSlot, speedMulOf } from '../arsenal.js';
 import { WEAPONS, shotDamage, meleeDamage } from '../weapons.js';
 import { traceShot, MAX_SHOT_DIST } from '../combat.js';
 import { Bot } from '../bots/Bot.js';
+import { THROWABLES, THROW_IDS, GRENADE, heDamage, smokeRadius, segmentBlockedBySmoke } from '../throwables.js';
 
 const RESPAWN_TIME = 3.5;
 const DUMMY_RESPAWN = 2.5;
-const SPAWN_PROTECT = 2;
+const SPAWN_PROTECT = 3; // 부활 후 무적 (초). 무적 중에도 공격 가능, 모든 피해 무시
 const STEP_DIST = 2.1;
 const ASSIST_MIN = 20;
 
@@ -40,6 +41,9 @@ export class Match {
     this.winner = null;
     this.events = [];
     this.nextId = 1;
+    this.grenades = []; // 날아가는 수류탄·연막탄
+    this.smokes = [];   // 퍼진 연막
+    this.nadeId = 1;
     if (mode === 'range') {
       map.targets.forEach((t, i) => this.addPlayer({ name: `표적 ${i + 1}`, kind: 'dummy', dummy: t }));
     }
@@ -86,7 +90,7 @@ export class Match {
     p.mover.onGround = true;
     p.crouch = p.dummy?.crouch || 0;
     p.mover.crouch = p.crouch;
-    p.arsenal = createArsenal(p.loadout);
+    p.arsenal = createArsenal(p.dummy ? p.loadout : [...p.loadout, ...THROW_IDS]);
     p.hp = PLAYER.MAX_HP;
     p.alive = true;
     p.protectT = p.dummy ? 0 : SPAWN_PROTECT;
@@ -135,6 +139,7 @@ export class Match {
       if (p.kind === 'dummy') { this.stepDummy(p); continue; }
       this.simulate(p);
     }
+    this.stepGrenades();
     this.time += DT;
     this.tickNo++;
     if (this.mode !== 'range' && this.time >= this.timeLimit) this.finish();
@@ -180,6 +185,7 @@ export class Match {
     for (const e of evs) {
       if (e.type === 'shot') this.fire(p, e, eye);
       else if (e.type === 'melee') this.melee(p, e, eye);
+      else if (e.type === 'throw') this.throwNade(p, e, eye);
       else this.events.push({ ...e, pid: p.id, weapon: curSlot(a).def.id });
     }
   }
@@ -192,7 +198,6 @@ export class Match {
     const def = WEAPONS[e.weapon];
     p.stats.shots++;
     p.lastFireT = this.time;
-    p.protectT = 0;
     const targets = this.targetsFor(p);
     const ends = [];
     const hits = new Map(); // victim → { dmg, head }
@@ -221,7 +226,6 @@ export class Match {
 
   melee(p, e, eye) {
     const def = WEAPONS.knife;
-    p.protectT = 0;
     p.lastFireT = this.time;
     const r = traceShot(this.world, this.targetsFor(p), eye, e.dir, def.range);
     const ev = { type: 'melee', pid: p.id, heavy: e.heavy, hit: r?.kind || null };
@@ -238,7 +242,7 @@ export class Match {
 
   damage(att, vic, dmg, part, weapon, head = false, backstab = false) {
     if (!vic.alive || this.ended) return;
-    if (vic.protectT > 0 && att) return;
+    if (vic.protectT > 0) return; // 부활 무적: 총·칼·수류탄·낙하 모두 무시
     vic.hp -= dmg;
     if (att) {
       vic.damagers.set(att.id, (vic.damagers.get(att.id) || 0) + dmg);
@@ -283,6 +287,126 @@ export class Match {
       streak: killer ? killer.stats.streak : 0, x: vic.x, z: vic.z,
     });
     this.checkScore(killer);
+  }
+
+  // ───────────── 수류탄 · 연막탄 ─────────────
+  throwNade(p, e, eye) {
+    const def = THROWABLES[e.weapon];
+    const sp = e.lob ? def.lobSpeed : def.throwSpeed;
+    const d = e.dir;
+    // 눈앞 조금 아래에서 출발, 살짝 위로 던짐 (+ 던지는 사람의 이동 속도 일부)
+    const o = { x: eye.x + d.x * 0.4, y: eye.y - 0.1 + d.y * 0.4, z: eye.z + d.z * 0.4 };
+    // 벽에 붙어서 던지면 손이 벽을 뚫지 않게 눈 위치에서 시작
+    if (this.world.raycast(eye, d, 0.45)) { o.x = eye.x; o.y = eye.y - 0.1; o.z = eye.z; }
+    const n = {
+      id: this.nadeId++, type: def.type, def, owner: p.id,
+      x: o.x, y: o.y, z: o.z,
+      vx: d.x * sp + p.mover.vx * 0.5,
+      vy: d.y * sp + sp * GRENADE.UP_BIAS + Math.max(0, p.mover.vy) * 0.5,
+      vz: d.z * sp + p.mover.vz * 0.5,
+      t: 0, rest: false,
+    };
+    this.grenades.push(n);
+    p.lastFireT = this.time;
+    this.events.push({ type: 'throw', pid: p.id, id: n.id, nade: def.type, lob: e.lob });
+  }
+
+  stepGrenades() {
+    const g = GRENADE.GRAVITY;
+    for (let i = this.grenades.length - 1; i >= 0; i--) {
+      const n = this.grenades[i];
+      n.t += DT;
+      if (!n.rest) {
+        n.vy -= g * DT;
+        // 빠르면 쪼개서 움직이며 벽·바닥에 튕김
+        const steps = Math.max(1, Math.ceil(Math.hypot(n.vx, n.vy, n.vz) * DT / 0.25));
+        const h = DT / steps;
+        for (let s = 0; s < steps && !n.rest; s++) {
+          let rem = h;
+          for (let k = 0; k < 3 && rem > 1e-5; k++) {
+            const sp = Math.hypot(n.vx, n.vy, n.vz);
+            if (sp < 1e-4) break;
+            const dir = { x: n.vx / sp, y: n.vy / sp, z: n.vz / sp };
+            const dist = sp * rem;
+            const hit = this.world.raycast(n, dir, dist + 0.06);
+            if (!hit || hit.t > dist + 0.06) { n.x += n.vx * rem; n.y += n.vy * rem; n.z += n.vz * rem; break; }
+            const tt = Math.max(0, hit.t - 0.06);
+            n.x += dir.x * tt; n.y += dir.y * tt; n.z += dir.z * tt;
+            rem -= tt / sp;
+            const [nx, ny, nz] = hit.normal;
+            const vn = n.vx * nx + n.vy * ny + n.vz * nz;
+            const impact = -vn;
+            // 법선 성분은 반사·감쇠, 면 성분은 마찰
+            n.vx = (n.vx - vn * nx) * GRENADE.FRICTION - vn * nx * GRENADE.BOUNCE;
+            n.vy = (n.vy - vn * ny) * GRENADE.FRICTION - vn * ny * GRENADE.BOUNCE;
+            n.vz = (n.vz - vn * nz) * GRENADE.FRICTION - vn * nz * GRENADE.BOUNCE;
+            if (impact > 2) this.events.push({ type: 'bounce', id: n.id, nade: n.type, x: n.x, y: n.y, z: n.z, speed: impact });
+            if (ny > 0.7 && Math.hypot(n.vx, n.vy, n.vz) < GRENADE.REST) { n.rest = true; n.vx = n.vy = n.vz = 0; }
+          }
+        }
+        if (n.y < -20) n.rest = true;
+      }
+      const def = n.def;
+      const due = n.type === 'smoke' ? n.t >= def.fuse && (n.rest || n.t >= def.fuse + 1.5) : n.t >= def.fuse;
+      if (due) {
+        this.grenades.splice(i, 1);
+        if (n.type === 'he') this.explode(n);
+        else this.popSmoke(n);
+      }
+    }
+    for (let i = this.smokes.length - 1; i >= 0; i--) {
+      const sm = this.smokes[i];
+      if (this.time - sm.t0 > sm.def.duration + sm.def.fadeTime) this.smokes.splice(i, 1);
+    }
+  }
+
+  explode(n) {
+    const def = n.def;
+    const att = this.byId.get(n.owner) || null;
+    const c = { x: n.x, y: n.y + 0.15, z: n.z };
+    this.events.push({ type: 'explode', id: n.id, x: n.x, y: n.y, z: n.z, owner: n.owner, radius: def.radius });
+    for (const v of [...this.players]) {
+      if (!v.alive) continue;
+      const self = att && v === att;
+      if (att && !self && !this.isEnemy(att, v)) continue; // 아군 피해 없음
+      // 몸 가운데·머리 중 가까운 곳 기준, 벽에 가리면 피해 없음
+      let best = Infinity;
+      for (const hy of [0.9, 1.5]) {
+        const tx = v.x, ty = v.y + hy * (1 - 0.34 * v.crouch), tz = v.z;
+        const dx = tx - c.x, dy = ty - c.y, dz = tz - c.z;
+        const d = Math.hypot(dx, dy, dz);
+        if (d >= def.radius) continue;
+        if (d > 0.05 && this.world.raycast(c, { x: dx / d, y: dy / d, z: dz / d }, d)) continue;
+        best = Math.min(best, d);
+      }
+      if (best === Infinity) continue;
+      let dmg = heDamage(def, best);
+      if (self) dmg = Math.round(dmg * def.selfMul);
+      if (dmg > 0) this.damage(att, v, dmg, 'body', 'he');
+    }
+  }
+
+  popSmoke(n) {
+    const sm = { id: n.id, x: n.x, y: n.y, z: n.z, t0: this.time, def: n.def };
+    this.smokes.push(sm);
+    this.events.push({ type: 'smoke', id: n.id, x: n.x, y: n.y, z: n.z });
+  }
+
+  /** 두 점 사이 시야가 연막에 막히는지 (봇 감지·이름표·미니맵) */
+  smokeBlocks(a, b) {
+    return this.smokes.length > 0 && segmentBlockedBySmoke(this.smokes, a, b, this.time);
+  }
+
+  /** 점이 연막 속에 있는지 (화면 안개용) — 0~1 */
+  smokeAt(p) {
+    let k = 0;
+    for (const sm of this.smokes) {
+      const r = smokeRadius(sm, this.time);
+      if (r < 0.5) continue;
+      const d = Math.hypot(p.x - sm.x, (p.y - (sm.y + r * 0.45)) * 1.35, p.z - sm.z);
+      k = Math.max(k, Math.min(1, (r - d) / (r * 0.35)));
+    }
+    return Math.max(0, k);
   }
 
   checkScore(killer) {

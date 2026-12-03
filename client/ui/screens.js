@@ -3,7 +3,7 @@
 import { ICON, weaponIcon, rankIcon, logo } from './icons.js';
 import { WEAPONS, CATEGORIES, PRIMARY_IDS, SECONDARY_IDS, weaponStats } from '../../shared/weapons.js';
 import { MAPS, MODES } from '../../shared/maps/index.js';
-import { DIFFICULTY } from '../../shared/bots/Bot.js';
+import { DIFFICULTY, DIFF_ORDER } from '../../shared/bots/Bot.js';
 import { CHARACTERS, TEAM_LOOK } from '../render/models.js';
 import { weaponThumb, soldierPortrait, mapPreview } from '../render/thumbs.js';
 import { levelOf, levelProgress, XP_PER_LEVEL, CHAR_PRICES } from '../profile.js';
@@ -47,6 +47,7 @@ export function lobbyScreen(app) {
   <main class="lobby">
     <div class="menu">
       <button class="big gold" data-act="quick">${ICON.target}<div><b>빠른 게임 시작</b><small>(QUICK MATCH)</small></div><span class="arr">»</span></button>
+      <div class="lobby-diff"><span>봇 난이도</span><div class="seg">${DIFF_ORDER.map((k) => `<button class="d-${k} ${k === app.botDiff ? 'on' : ''}" data-bdiff="${k}">${DIFFICULTY[k].name}</button>`).join('')}</div></div>
       <button class="mi" data-act="create">${ICON.home}<div><b>방 만들기</b><small>(CREATE ROOM)</small></div>${ICON.chevR}</button>
       <button class="mi" data-act="rooms">${ICON.list}<div><b>방 목록</b><small>(ROOM LIST)</small></div><span class="soon">3단계</span></button>
       <button class="mi" data-act="range">${ICON.range}<div><b>훈련장</b><small>(TRAINING)</small></div>${ICON.chevR}</button>
@@ -77,7 +78,7 @@ export const ROOM_OPTIONS = {
   tdmScore: [20, 30, 40, 50, 80, 100],
   ffaScore: [10, 15, 20, 30],
   time: [300, 600, 900],
-  diff: ['easy', 'normal', 'hard'],
+  diff: DIFF_ORDER,
 };
 
 function slotRow(app, p, i, team) {

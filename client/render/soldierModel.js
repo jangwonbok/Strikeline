@@ -9,10 +9,50 @@ import { clone as skClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { ASSETS } from './assets.js';
 
 // 팀 색 (병사 모델 전체에 곱함): 회색 계열이면 멀리서 구분이 안 돼 확실한 붉은/푸른 계열로
-const TEAM_TINT = { red: '#8c463c', blue: '#466a96', none: '#8a8a70' };
-const TEAM_BAND = { red: '#ff3b2f', blue: '#2f8cff', none: '#9be36b' };
+// red/blue = 절대 팀 색(로비·결과 화면), enemy/ally = 경기 중 나 기준 상대 색 (적 빨강, 아군 초록)
+const TEAM_TINT = { red: '#8c463c', blue: '#466a96', none: '#8a8a70', enemy: '#6e6a60', ally: '#4a7a5e' };
+const TEAM_BAND = { red: '#ff3b2f', blue: '#2f8cff', none: '#9be36b', enemy: '#ff3b2f', ally: '#4cf0a8' };
 /** 질감 캐릭터용 팀 색조 (곱하기). 레드는 따뜻하게, 블루는 차갑게 */
-const TEAM_HUE = { red: new THREE.Color(1.22, 0.78, 0.72), blue: new THREE.Color(0.74, 0.88, 1.25) };
+const TEAM_HUE = { red: new THREE.Color(1.22, 0.78, 0.72), blue: new THREE.Color(0.74, 0.88, 1.25),
+  enemy: new THREE.Color(1, 1, 1), ally: new THREE.Color(0.86, 1.06, 0.92) };
+
+// 경기 중 식별 강조 (opts.rel = 'enemy' | 'ally')
+//  - 윤곽 빛(림 라이트): 몸 가장자리가 팀 색으로 빛나 그늘·어두운 배경에서도 실루엣이 보임
+//  - 외곽선(적만): 뼈대를 공유하는 뒷면 복제 메시를 화면 두께 일정하게 부풀려 그림 → 멀리서도 1~2px 빨간 테두리
+const RIM = { enemy: { color: new THREE.Color('#ff3a24'), k: 0.15, pow: 4 }, ally: { color: new THREE.Color('#3cf0a0'), k: 0.45, pow: 3.0 } };
+function addRim(m, rel) {
+  const r = RIM[rel];
+  if (!r) return;
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uRimColor = { value: r.color };
+    sh.uniforms.uRimK = { value: r.k };
+    sh.uniforms.uRimPow = { value: r.pow };
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uRimColor; uniform float uRimK; uniform float uRimPow;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        { float f = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);
+          totalEmissiveRadiance += uRimColor * uRimK * pow(f, uRimPow); }`);
+  };
+  m.customProgramCacheKey = () => 'rim-' + rel;
+}
+let OUTLINE_MAT = null;
+function outlineMat() {
+  if (OUTLINE_MAT) return OUTLINE_MAT;
+  const m = new THREE.MeshBasicMaterial({ color: '#ff2a1a', side: THREE.BackSide, fog: false, transparent: true, opacity: 0.35, depthWrite: false });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      { vec3 vn = normalize(normalMatrix * objectNormal);
+        float w = max(0.004, -mvPosition.z * 0.0011); // 화면에서 두께가 거의 일정 (약 1px, 가까우면 4mm)
+        mvPosition.xyz += vn * w;
+        gl_Position = projectionMatrix * mvPosition;
+        // 깊이만 40cm 뒤로 밀어, 몸 앞에서는 몸에 가려지고 실루엣 바깥(배경)에서만 보이게 (팔·몸통 사이 선 제거)
+        vec4 back = projectionMatrix * vec4(mvPosition.xy, mvPosition.z - 0.4, 1.0);
+        gl_Position.z = back.z / back.w * gl_Position.w; }`);
+  };
+  m.customProgramCacheKey = () => 'iff-outline';
+  m.userData.keep = true;
+  return (OUTLINE_MAT = m);
+}
 const VISOR = ['#ff5a4e', '#ffc94a', '#2fe0d0', '#4ea2ff'];
 
 /** 모델별 설정: 뼈 이름(공통 → 원본), 애니메이션 이름, 키, 정면 보정, 팀 색 입히기 */
@@ -135,8 +175,10 @@ export function hasFemaleModel() { return !!ASSETS.gltf.female; }
 export function buildSoldierGLB(team = 'red', charId = 0, kind = 'soldier', opts = {}) {
   if (!SOURCES[kind] || !ASSETS.gltf[SOURCES[kind].gltf]) kind = 'soldier';
   const src = SOURCES[kind];
-  const key = TEAM_TINT[team] ? team : 'none';
+  const rel = opts.rel === 'enemy' || opts.rel === 'ally' ? opts.rel : null;
+  const key = rel || (TEAM_TINT[team] ? team : 'none');
   const g = ASSETS.gltf[src.gltf];
+  const outlines = [];
   const info = baseInfo(kind);
   const model = skClone(g.scene);
   const raw = {};
@@ -153,9 +195,20 @@ export function buildSoldierGLB(team = 'red', charId = 0, kind = 'soldier', opts
         if (/Visor/i.test(m.name)) { m.color.set(VISOR[charId] || VISOR[0]); m.emissive = new THREE.Color(VISOR[charId] || VISOR[0]); m.emissiveIntensity = 0.25; }
         else m.color.set(TEAM_TINT[key]);
       }
+      if (rel) addRim(m, rel);
       o.material = m;
+      if (rel === 'enemy' && o.isSkinnedMesh) outlines.push(o);
     }
   });
+  for (const o of outlines) {
+    const ol = new THREE.SkinnedMesh(o.geometry, outlineMat());
+    ol.bind(o.skeleton, o.bindMatrix);
+    ol.frustumCulled = false;
+    ol.castShadow = false;
+    ol.name = 'iff-outline';
+    o.parent.add(ol);
+    ol.position.copy(o.position); ol.quaternion.copy(o.quaternion); ol.scale.copy(o.scale);
+  }
   const bones = {};
   if (src.bones) for (const [k, n] of Object.entries(src.bones)) bones[k] = raw[n];
   else Object.assign(bones, raw);
@@ -205,6 +258,7 @@ export function buildSoldierGLB(team = 'red', charId = 0, kind = 'soldier', opts
   // 몸 두께가 모델마다 달라서, 가슴 뼈 높이에서 앞뒤로 광선을 쏴 실제 겉면 위치를 찾아 붙인다.
   const chest = bones.Spine2 || bones.Spine1;
   if (opts.iff && chest && key !== 'none') {
+    // (rel 이 있으면 key 는 enemy/ally → 상대 색)
     root.updateMatrixWorld(true);
     const cp = chest.getWorldPosition(new THREE.Vector3());
     cp.y += 0.04;

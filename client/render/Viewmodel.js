@@ -7,6 +7,8 @@ import { buildGun, mat, capsule } from './models.js';
 import { camoTexture } from './textures.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { hasFpsArms, buildFpsArms } from './fpsArms.js';
+import { itemDef } from '../../shared/arsenal.js';
+import { buildNade } from './ThrowFX.js';
 
 /** 3D 손 모델용 손목 목표점: 총 기준 위치 + 손가락(손목→손가락 뿌리) 방향 + 손바닥 방향 */
 function anchor(g, pos, fwd, palm) {
@@ -65,7 +67,28 @@ function foreHand(g, zf, yBottom, elbow) {
   capsule(g, [wrist[0] + (elbow[0] - wrist[0]) * 0.12, wrist[1] + (elbow[1] - wrist[1]) * 0.12, wrist[2] + (elbow[2] - wrist[2]) * 0.12], elbow, 0.047, sleeveMat());
 }
 
+/** 투척 무기: 오른손에 쥔 수류탄 (핀 뽑기·던지기 동작은 update 에서) */
+function buildThrowArmed(id) {
+  const d = itemDef(id);
+  const root = new THREE.Group();
+  const nade = buildNade(d.type);
+  // 손가락 위로 몸통 윗부분과 안전손잡이·고리가 보이게 손바닥 위쪽에 올려 쥔다
+  nade.rotation.set(0.15, 0, -0.25);
+  nade.position.set(-0.012, 0.05, -0.02);
+  nade.scale.setScalar(1.15);
+  root.add(nade);
+  const muzzle = new THREE.Object3D();
+  root.add(muzzle);
+  let aR = null;
+  if (hasFpsArms()) aR = anchor(root, [0.04, -0.075, 0.035], [-0.15, 0.9, -0.35], [-1, 0.05, -0.15]);
+  else gripHand(root, 0, 0.035, 0.02, [0.12, -0.3, 0.42]);
+  root.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
+  const hip = [0.15, -0.155, -0.34];
+  return { root, muzzle, nade, ring: nade.getObjectByName('ring'), foreZ: 0, sightY: 0, hip, ads: hip, hipRot: [0, 0, 0], aR, aL: null, curl: { curlR: 0.75, curlL: 0.4 }, throwKind: true };
+}
+
 function buildArmed(id) {
+  if (itemDef(id)?.kind === 'throw') return buildThrowArmed(id);
   const d = WEAPONS[id];
   const gun = buildGun(id);
   const g = gun.root;
@@ -256,6 +279,25 @@ export class Viewmodel {
 
     if (m.pump) m.pump.position.z = Math.min(0.06, this.kick * 0.05);
     let mx = 0, my = 0, mz = 0, mpz = 0;
+    let tx = 0, ty = 0, tz = 0, trx = 0;
+    if (m.throwKind) {
+      // 핀 뽑기(prime): 손을 뒤·위로 젖혀 힘을 모음 → 던지기(throw): 앞으로 크게 휘두르고 손이 아래로 빠짐
+      if (m.ring) m.ring.visible = st.state === 'ready' || st.state === 'draw';
+      m.nade.visible = st.state !== 'throw' || 1 - st.timer / st.recoverTime < 0.12;
+      if (st.state === 'prime') {
+        const p = ease(Math.min(1, st.timer / 0.3));
+        tx = 0.04 * p; ty = 0.07 * p; tz = 0.12 * p; trx = -0.7 * p;
+      } else if (st.state === 'throw') {
+        const q = 1 - Math.max(0, st.timer) / st.recoverTime;
+        const sw = Math.min(1, q / 0.3);
+        tx = 0.04 - 0.1 * sw; ty = 0.07 - 0.05 * sw - Math.max(0, q - 0.3) * 0.5; tz = 0.12 - 0.36 * sw; trx = -0.7 + 1.6 * sw;
+      }
+    }
+    // 저격총 노리쇠 당기기: 쏜 직후 총을 살짝 기울이며 내렸다 올림
+    if (st.bolt > 0) {
+      const b = Math.sin((1 - st.bolt) * Math.PI);
+      tz += b * 0.03; ty -= b * 0.025; mz += b * 0.28;
+    }
     if (this.meleeT > 0) {
       this.meleeT = Math.max(0, this.meleeT - dt * (this.meleeHeavy ? 2.2 : 3.6));
       const p = 1 - this.meleeT;
@@ -266,12 +308,12 @@ export class Viewmodel {
 
     const kickK = 1 - e * 0.55;
     m.root.position.set(
-      m.hip[0] + (m.ads[0] - m.hip[0]) * e + bobX + this.swayX * swayK,
-      m.hip[1] + (m.ads[1] - m.hip[1]) * e + bobY + this.swayY * swayK + this.airY - draw * 0.22 - dip * 0.07,
-      m.hip[2] + (m.ads[2] - m.hip[2]) * e + this.kick * 0.055 * kickK + mpz,
+      m.hip[0] + (m.ads[0] - m.hip[0]) * e + bobX + this.swayX * swayK + tx,
+      m.hip[1] + (m.ads[1] - m.hip[1]) * e + bobY + this.swayY * swayK + this.airY - draw * 0.22 - dip * 0.07 + ty,
+      m.hip[2] + (m.ads[2] - m.hip[2]) * e + this.kick * 0.055 * kickK + mpz + tz,
     );
     m.root.rotation.set(
-      this.kick * 0.07 * kickK - draw * 0.7 - dip * 0.35 + this.swayY * 1.5 * swayK + mx,
+      this.kick * 0.07 * kickK - draw * 0.7 - dip * 0.35 + this.swayY * 1.5 * swayK + mx + trx,
       this.swayX * 1.5 * swayK + my + m.hipRot[1] * (1 - e),
       dip * (st.kind === 'pistol' ? 0.3 : 0.75) + mz,
     );

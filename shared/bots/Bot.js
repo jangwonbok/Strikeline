@@ -11,7 +11,10 @@ export const DIFFICULTY = {
   easy: { name: '쉬움', react: 0.65, turn: 200, aimErr: 4.0, errDecay: 1.2, head: 0.08, fov: 100, burst: [0.2, 0.45], pause: [0.4, 0.8], strafe: 0.35, comp: 0.25, crouch: 0, range: 45 },
   normal: { name: '보통', react: 0.38, turn: 320, aimErr: 2.6, errDecay: 2.0, head: 0.22, fov: 120, burst: [0.3, 0.6], pause: [0.25, 0.5], strafe: 0.7, comp: 0.55, crouch: 0.15, range: 60 },
   hard: { name: '어려움', react: 0.22, turn: 520, aimErr: 1.6, errDecay: 3.0, head: 0.42, fov: 140, burst: [0.4, 0.8], pause: [0.15, 0.32], strafe: 1, comp: 0.85, crouch: 0.3, range: 75 },
+  expert: { name: '전문가', react: 0.15, turn: 720, aimErr: 1.0, errDecay: 4.0, head: 0.6, fov: 160, burst: [0.5, 1.0], pause: [0.1, 0.22], strafe: 1, comp: 0.95, crouch: 0.4, range: 90 },
+  insane: { name: '악몽', react: 0.09, turn: 950, aimErr: 0.6, errDecay: 6.0, head: 0.8, fov: 180, burst: [0.6, 1.2], pause: [0.06, 0.15], strafe: 1, comp: 1, crouch: 0.5, range: 110 },
 };
+export const DIFF_ORDER = ['easy', 'normal', 'hard', 'expert', 'insane'];
 
 /** 봇 무기 고르기 (돌격소총 위주) */
 export function botLoadout(rng) {
@@ -111,7 +114,8 @@ export class Bot {
       const dx = o.x - x, dy = o.y + hy - y, dz = o.z - z;
       const d = Math.hypot(dx, dy, dz);
       const hit = w.raycast({ x, y, z }, { x: dx / d, y: dy / d, z: dz / d }, d);
-      if (!hit) return true;
+      // 연막 너머는 안 보임
+      if (!hit && !this.match.smokeBlocks({ x, y, z }, { x: o.x, y: o.y + hy, z: o.z })) return true;
     }
     return false;
   }

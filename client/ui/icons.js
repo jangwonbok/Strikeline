@@ -44,6 +44,8 @@ export function weaponIcon(id) {
     p7: 'M14 10h26v5H28l-2 2h-4l-2 8h-6l2-8h-4z',
     m9r: 'M12 10h30v5H30l-2 2h-3l-1 3h-3l1-3h-2l-2 8h-6l2-8h-4z',
     knife: 'M6 14h16l4-3h4l26 2-24 4h-8l-2 2H6z',
+    he: 'M24 9h10v-3h4v3h2l3 3v3a9 9 0 1 1-19 0v-3zM39 4a3 3 0 1 1 0 .1z',
+    smoke: 'M23 7h12v3h-12zM22 10h14v15h-14zM38 6c4 0 6 2 6 4s-2 3-4 3M44 9c3 0 5 2 5 4',
     fall: 'M28 4v14M20 12l8 8 8-8',
   };
   return `<svg class="wicon" viewBox="0 0 60 28" aria-hidden="true"><path d="${shapes[id] || shapes.vk9}" fill="currentColor"/></svg>`;

@@ -5,7 +5,8 @@ import { DEFAULT_LOADOUT, PRIMARY_IDS, SECONDARY_IDS, WEAPONS } from '../shared/
 export const CHAR_PRICES = [0, 3000, 3000, 4500, 0];
 /** 처음부터 가진 캐릭터 (4 = 세라, 시안의 로비 주인공) */
 const FREE_CHARS = [0, 4];
-const FREE_WEAPONS = () => Object.values(WEAPONS).filter((w) => !w.price).map((w) => w.id);
+// 기본 지급: 가격 0 무기 + 저격총 M24 (저격 조준경을 처음부터 써 볼 수 있게)
+const FREE_WEAPONS = () => [...Object.values(WEAPONS).filter((w) => !w.price).map((w) => w.id), 'lr50'];
 
 const KEY = 'strikeline.profile.v1';
 export const XP_PER_LEVEL = 600;

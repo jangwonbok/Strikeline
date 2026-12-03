@@ -101,6 +101,11 @@ button.gold:hover:not(:disabled) { filter: brightness(1.08); }
 .lobby .menu .big { padding: 20px 18px; margin-bottom: 8px; font-size: 30px; }
 .lobby .menu .big b { font-size: 23px; }
 .lobby .menu .big .arr { font-size: 30px; font-weight: 900; }
+.lobby-diff { display: flex; align-items: center; gap: 10px; margin: -4px 0 8px; padding: 8px 10px; background: rgba(20, 28, 40, 0.85); border: 1px solid var(--line); border-radius: 6px; }
+.lobby-diff > span { font-size: 12px; font-weight: 700; opacity: 0.8; white-space: nowrap; }
+.lobby-diff .seg { display: flex; flex: 1; gap: 3px; }
+.lobby .menu .lobby-diff .seg button { flex: 1; padding: 6px 0; justify-content: center; font-size: 12px; font-weight: 700; background: rgba(255, 255, 255, 0.05); border: 1px solid transparent; border-radius: 4px; }
+.lobby .menu .lobby-diff .seg button.on { background: rgba(255, 255, 255, 0.16); border-color: currentColor; }
 .lobby .menu .mi { background: linear-gradient(90deg, rgba(20, 28, 40, 0.92), rgba(20, 28, 40, 0.7)); border: 1px solid var(--line); }
 .lobby .menu .mi:hover { border-color: var(--gold); background: rgba(30, 40, 56, 0.95); }
 .lobby .menu .mi .ic:last-child { color: var(--dim); }
@@ -155,7 +160,7 @@ button.gold:hover:not(:disabled) { filter: brightness(1.08); }
 .slot .idx { width: 18px; color: var(--dim); font-size: 12px; text-align: center; }
 .slot .host { color: var(--gold); font-weight: 700; font-size: 13px; }
 .slot .diff { display: flex; align-items: center; gap: 4px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); font-size: 12px; padding: 4px 8px; }
-.d-easy { color: var(--ok); } .d-normal { color: var(--gold); } .d-hard { color: #ff7a70; }
+.d-easy { color: var(--ok); } .d-normal { color: var(--gold); } .d-hard { color: #ff7a70; } .d-expert { color: #ff4a8a; } .d-insane { color: #c06bff; }
 .slot .kick { background: none; border: 0; color: var(--dim); padding: 4px; display: flex; }
 .slot .kick:hover { color: #ff7a70; }
 .slot.empty { color: var(--dim); cursor: pointer; justify-content: center; gap: 6px; }
@@ -321,13 +326,14 @@ kbd { font: 600 12px var(--mono); padding: 2px 6px; border: 1px solid rgba(255, 
 /* ───────────────────────── 인게임 HUD ───────────────────────── */
 #hud { position: fixed; inset: 0; pointer-events: none; user-select: none; display: none; }
 #hud.on { display: block; }
-#crosshair { --gap: 6px; --ch: #7dffb6; --len: 9px; --w: 2px; position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
-#crosshair i { position: absolute; background: var(--ch); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55); }
+/* 조준선: 단순한 4선 십자. 굵기 2px + 검은 테두리 1px 로 밝은 하늘·어두운 벽 어디서나 또렷하게 */
+#crosshair { --gap: 6px; --ch: #7dffb6; --len: 10px; --w: 2px; position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+#crosshair i { position: absolute; background: var(--ch); box-shadow: 0 0 0 1px #000, 0 0 3px 1px rgba(0, 0, 0, 0.45); border-radius: 0.5px; }
 #crosshair .t, #crosshair .b { width: var(--w); height: var(--len); left: calc(var(--w) / -2); }
 #crosshair .l, #crosshair .r { height: var(--w); width: var(--len); top: calc(var(--w) / -2); }
 #crosshair .t { bottom: var(--gap); } #crosshair .b { top: var(--gap); }
 #crosshair .l { right: var(--gap); } #crosshair .r { left: var(--gap); }
-#crosshair .dot { width: 2px; height: 2px; left: -1px; top: -1px; }
+#crosshair .dot { width: 2px; height: 2px; left: -1px; top: -1px; opacity: 0.9; }
 #crosshair.hidden i { display: none; }
 #hitmarker { position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; opacity: 0; }
 #hitmarker::before, #hitmarker::after { content: ''; position: absolute; left: 50%; top: 0; width: 2px; height: 100%; margin-left: -1px; background: linear-gradient(#fff 0 32%, transparent 32% 68%, #fff 68%); }
@@ -383,6 +389,15 @@ kbd { font: 600 12px var(--mono); padding: 2px 6px; border: 1px solid rgba(255, 
 #stats b { color: var(--text); font-family: var(--mono); }
 #protect { position: absolute; left: 50%; top: calc(50% + 70px); transform: translateX(-50%); font-size: 13px; color: var(--cyan); opacity: 0; }
 #protect.show { opacity: 1; }
+#protect { top: calc(50% + 60px); font-size: 14px; font-weight: 800; letter-spacing: 0.04em; text-shadow: 0 1px 3px #000; transition: opacity 0.25s; }
+#protect b { padding: 1px 7px; margin-right: 4px; border: 1px solid var(--cyan); background: rgba(31, 202, 185, 0.18); }
+/* 부활 무적: 화면 가장자리 청록 보호막이 숨 쉬듯 깜빡임 */
+#protect-glow { position: absolute; inset: 0; opacity: 0; transition: opacity 0.3s; box-shadow: inset 0 0 70px 6px rgba(40, 220, 255, 0.55);
+  background: radial-gradient(ellipse at center, transparent 60%, rgba(40, 200, 255, 0.12)); }
+#protect-glow.show { opacity: 1; animation: shield 0.6s ease-in-out infinite alternate; }
+@keyframes shield { from { opacity: 0.45; } to { opacity: 1; } }
+/* 연막 속: 회색 안개가 화면을 덮음 (연막 안에서는 밖이 안 보임) */
+#smoke-fog { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, rgba(170, 174, 178, 0.92), rgba(140, 145, 150, 0.98)); }
 #debug { position: absolute; right: 20px; top: 200px; padding: 10px 14px; white-space: pre; display: none; font: 12px/1.6 var(--mono); background: rgba(0, 0, 0, 0.6); color: #b8f5ec; }
 #reload-bar { position: absolute; left: 50%; top: calc(50% + 46px); transform: translateX(-50%); display: none; flex-direction: column; align-items: center; gap: 5px; font-size: 12px; color: var(--dim); }
 #reload-bar.show { display: flex; }
@@ -401,6 +416,11 @@ kbd { font: 600 12px var(--mono); padding: 2px 6px; border: 1px solid rgba(255, 
 #w-slots .slot { all: unset; font-size: 11px; color: var(--dim); padding: 2px 7px; border: 1px solid rgba(255, 255, 255, 0.12); }
 #w-slots .slot b { color: var(--gold); margin-right: 5px; }
 #w-slots .slot.on { color: var(--text); border-color: var(--gold); background: rgba(244, 182, 60, 0.14); }
+#w-slots .slot.nade { display: inline-flex; align-items: center; gap: 3px; }
+#w-slots .slot.nade .wicon { width: 22px; height: 11px; }
+#w-slots .slot.nade small { color: var(--text); font-weight: 800; margin-left: 2px; }
+#w-slots .slot.he .wicon { color: #e9a23b; } #w-slots .slot.smoke .wicon { color: #b9c4cc; }
+#w-slots .slot.empty { opacity: 0.35; }
 #w-name { font-size: 13px; color: var(--dim); font-weight: 700; }
 #ammo-box .ammo { display: flex; align-items: flex-end; justify-content: flex-end; gap: 6px; font-family: var(--mono); }
 #ammo-mag { font-size: 42px; font-weight: 700; line-height: 1; }

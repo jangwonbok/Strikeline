@@ -2,13 +2,17 @@
 // 결정적: 같은 입력·시드면 클라이언트와 서버가 같은 탄 방향을 계산한다.
 
 import { WEAPONS } from './weapons.js';
+import { THROWABLES } from './throwables.js';
+
+/** 총·칼·투척 무기 정의 찾기 */
+export const itemDef = (id) => WEAPONS[id] || THROWABLES[id];
 import { BTN, MOVE_STATE } from './constants.js';
 import { DEG, approach, mulberry32, hash32, dirFromAngles } from './math.js';
 
 export function createArsenal(ids) {
   const slots = ids.map((id) => {
-    const def = WEAPONS[id];
-    return { def, ammo: def.mag ?? 0, reserve: def.reserve ?? 0 };
+    const def = itemDef(id);
+    return { def, ammo: def.kind === 'throw' ? def.count : def.mag ?? 0, reserve: def.reserve ?? 0 };
   });
   return {
     slots, cur: 0, last: Math.min(1, slots.length - 1),
@@ -22,6 +26,8 @@ export const curSlot = (a) => a.slots[a.cur];
 
 export function switchTo(a, i) {
   if (i < 0 || i >= a.slots.length || i === a.cur) return false;
+  if (a.slots[i].def.kind === 'throw' && a.slots[i].ammo <= 0) return false; // 다 던진 투척 무기는 못 고름
+  if (a.state === 'prime') return false; // 핀 뽑은 채로는 못 바꿈
   a.last = a.cur;
   a.cur = i;
   a.state = 'draw';
@@ -47,6 +53,7 @@ export function spreadOf(a, ctx) {
 
 export function speedMulOf(a) {
   const d = curSlot(a).def;
+  if (d.kind === 'throw') return d.moveMul;
   return d.moveMul * (a.ads ? d.adsMoveMul : 1);
 }
 
@@ -68,8 +75,8 @@ export function stepArsenal(a, inp, ctx, dt, out = []) {
 
   a.cooldown -= dt;
 
-  // 꺼내기 / 재장전 진행
-  if (a.state !== 'ready') {
+  // 꺼내기 / 재장전 / 투척 후 진행 ('prime' = 핀 뽑고 쥐고 있는 중: 버튼을 뗄 때까지)
+  if (a.state !== 'ready' && a.state !== 'prime') {
     a.timer -= dt;
     if (a.timer <= 0) {
       if (a.state === 'reload') {
@@ -80,8 +87,16 @@ export function stepArsenal(a, inp, ctx, dt, out = []) {
       }
       a.state = 'ready';
       a.timer = 0;
+      // 마지막 투척 무기를 던졌으면 이전 무기로
+      if (d.kind === 'throw' && w.ammo <= 0) {
+        const back = a.slots[a.last] && a.slots[a.last].def.kind !== 'throw' ? a.last : 0;
+        if (switchTo(a, back)) out.push({ type: 'switch', slot: a.cur });
+        return out;
+      }
     }
   }
+
+  if (d.kind === 'throw') { stepThrow(a, w, d, b, pressed, ctx, dt, out); return out; }
 
   a.ads = !!(b & BTN.ADS) && a.state !== 'reload' && d.kind !== 'melee';
 
@@ -155,6 +170,29 @@ export function stepArsenal(a, inp, ctx, dt, out = []) {
     a.recoilY = approach(a.recoilY, 0, 20 * DEG * dt);
   }
   return out;
+}
+
+/** 투척: 누르면 핀 뽑기(prime) → 떼면 던짐. 좌클릭 = 멀리, 우클릭 = 짧게 */
+function stepThrow(a, w, d, b, pressed, ctx, dt, out) {
+  a.ads = false;
+  const HOLD = BTN.FIRE | BTN.ADS;
+  if (a.state === 'ready' && w.ammo > 0 && pressed & HOLD) {
+    a.state = 'prime';
+    a.timer = 0;
+    a.lob = !(b & BTN.FIRE);
+    out.push({ type: 'prime' });
+  }
+  if (a.state === 'prime') {
+    a.timer += dt;
+    if (!(b & HOLD) && a.timer >= d.pinTime) {
+      w.ammo--;
+      out.push({ type: 'throw', weapon: d.id, lob: !!a.lob, dir: dirFromAngles(ctx.yaw, ctx.pitch) });
+      a.state = 'throw';
+      a.timer = d.recoverTime;
+    }
+  }
+  a.recoilP = approach(a.recoilP, 0, 20 * DEG * dt);
+  a.recoilY = approach(a.recoilY, 0, 20 * DEG * dt);
 }
 
 function fireOne(a, w, d, ctx, out) {

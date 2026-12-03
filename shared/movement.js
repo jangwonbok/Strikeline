@@ -4,7 +4,7 @@
 import { PLAYER, MOVE, BTN, DT, MOVE_STATE } from './constants.js';
 
 export function createMover(x = 0, y = 0, z = 0) {
-  return { x, y, z, vx: 0, vy: 0, vz: 0, onGround: false, crouch: 0, prevButtons: 0 };
+  return { x, y, z, vx: 0, vy: 0, vz: 0, onGround: false, crouch: 0, prevButtons: 0, airFrom: y };
 }
 
 export const heightOf = (c) => PLAYER.HEIGHT_STAND + (PLAYER.HEIGHT_CROUCH - PLAYER.HEIGHT_STAND) * c;
@@ -40,6 +40,7 @@ export function stepMovement(s, inp, world, dt = DT, speedMul = 1, ev = {}) {
   ev.landed = false;
   ev.landSpeed = 0;
   ev.stepped = 0;
+  ev.mantled = false;
   ev.fallDamage = 0;
 
   const b = inp.buttons | 0;
@@ -124,6 +125,9 @@ export function stepMovement(s, inp, world, dt = DT, speedMul = 1, ev = {}) {
     } else s.y = y0;
   }
 
+  // 도약 기준 높이 (모서리 잡기 한도 계산용): 땅에 있는 동안 발 높이를 기억
+  if (s.onGround) s.airFrom = s.y;
+
   // 7) 착지 / 낙하 피해
   if (!wasGround && s.onGround) {
     ev.landed = true;
@@ -152,6 +156,25 @@ function moveH(s, axis, d, h, world, canStep, ev) {
       s.y = top;
       if (!hits(world, s, h, tmpB).length) {
         ev.stepped += rise;
+        s.onGround = true;
+        return false;
+      }
+      s.y = y0;
+    }
+  }
+
+  // 공중 모서리 잡기: 점프로 거의 닿은 상자·낮은 벽 위로 올라선다 (타이밍이 조금 어긋나도 넘어가게)
+  if (!canStep) {
+    let top = -Infinity;
+    for (const b of hs) if (b.max[1] > top) top = b.max[1];
+    const rise = top - s.y;
+    if (rise > 0 && rise <= PLAYER.MANTLE_RISE && top - (s.airFrom ?? s.y) <= PLAYER.MANTLE_MAX + 1e-6) {
+      const y0 = s.y;
+      s.y = top;
+      if (!hits(world, s, h, tmpB).length) {
+        ev.stepped += rise; // 카메라는 계단처럼 부드럽게 따라 올라감
+        ev.mantled = true;
+        s.vy = Math.min(s.vy, 0);
         s.onGround = true;
         return false;
       }

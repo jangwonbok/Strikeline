@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node tests/sim-test.mjs && node tests/match-test.mjs",
+    "test": "node tests/sim-test.mjs && node tests/nade-test.mjs && node tests/match-test.mjs",
     "pack:assets": "node tools/pack-assets.mjs",
     "build:alley": "node tools/blender/build.mjs",
     "dev:lan": "vite --host"

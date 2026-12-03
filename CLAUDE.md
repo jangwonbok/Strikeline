@@ -66,3 +66,18 @@
   맵 벽 스프레이 표식은 `shared/maps/yard.js` 의 `sprays` (그림 전용).
 - 아직 없음: 폭파 미션, 온라인(방 목록·초대), Web Worker 분리, 정식 3D 에셋/사운드
 - 다음 후보: 사용자 플레이 피드백 반영 → 3단계(Render 서버 + 온라인 방)
+
+## 플레이 개선 (2026-12-03)
+- 점프: `JUMP_VELOCITY 7.2`(≈1.2m) + 공중 모서리 잡기(`PLAYER.MANTLE_RISE 0.55`, 도약 바닥 기준 `MANTLE_MAX 1.45`, `movement.js` moveH).
+  상자·낮은 벽(0.9~1.4m)은 넘고 1.6m 담장·컨테이너는 못 넘음. 테스트 `sim-test.mjs` 점프 2종.
+- 적 식별: `soldierModel.js` opts.rel('enemy'|'ally') → 적은 빨간 윤곽 빛(림) + 뼈대 공유 외곽선(약 1px, 반투명 35%), 아군은 옅은 초록 윤곽 빛.
+  완장·가슴 패치도 나 기준 색. `MatchClient.ensureView` 가 rel 결정 (개인전은 모두 적).
+- 투척 무기 (2026-12-03): 규칙 `shared/throwables.js`(수치: 신관·반경·피해·연막 반경/짙기/유지시간) + `Match.js`(throwNade·stepGrenades·explode·popSmoke·smokeBlocks).
+  모든 병사 슬롯 4 HE · 5 연막 (키 4/5, G = 수류탄). 좌클릭 누름=핀, 뗌=멀리 / 우클릭=짧게. 다 던지면 이전 무기로.
+  표현 `client/render/ThrowFX.js`(날아가는 탄·폭발·연막 스프라이트), 연막 속 화면 안개 `#smoke-fog`, 봇·이름표·미니맵은 연막 너머 못 봄.
+  테스트 `tests/nade-test.mjs`.
+- 부활 무적 3초 (`SPAWN_PROTECT`): 공격해도 유지, 모든 피해 무시. 3인칭 청록 보호막(SoldierView), 내 화면 가장자리 빛 + 남은 시간.
+- 저격: M24 기본 지급(profile FREE_WEAPONS), 조준경 숨쉬기 흔들림(MatchClient sway — 실제 조준 방향에도 더해 탄착 일치), 쏜 뒤 노리쇠 동작.
+- 조준선: 2px + 검은 테두리, 사격마다 벌어졌다 모임(HUD.kickCross).
+- 봇 난이도 5단계 (2026-12-03): 쉬움·보통·어려움·전문가·악몽 (`shared/bots/Bot.js` DIFFICULTY · DIFF_ORDER). 로비 '빠른 게임 시작' 아래 5칸 버튼(App.botDiff) · 방 화면 '봇 난이도'로 전체, 봇별 버튼으로 개별 변경.
+  마지막으로 고른 방 난이도는 localStorage `strikeline.botDiff` 에 기억.

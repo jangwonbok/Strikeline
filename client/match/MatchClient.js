@@ -12,7 +12,8 @@ import { WEAPONS } from '../../shared/weapons.js';
 import { botLoadout } from '../../shared/bots/Bot.js';
 import { buildMapView } from '../render/MapView.js';
 import { Effects } from '../render/Effects.js';
-import { SoldierView } from '../render/SoldierView.js';
+import { SoldierView, tickShield } from '../render/SoldierView.js';
+import { ThrowFX } from '../render/ThrowFX.js';
 import { DummyView } from '../range/TargetRange.js';
 
 const MEDALS = { 2: '더블 킬', 3: '트리플 킬', 4: '쿼드라 킬', 5: '펜타 킬' };
@@ -45,6 +46,9 @@ export class MatchClient {
     sm.setScene(this.scene);
     buildMapView(this.map, this.scene);
     this.effects = new Effects(this.scene);
+    this.throwFX = new ThrowFX(this.scene, this.effects);
+    this.shake = 0;               // 폭발 화면 흔들림
+    this.sway = { y: 0, p: 0, t: 0, k: 0 }; // 저격 조준경 흔들림 (숨쉬기)
     this.views = new Map();
     for (const p of this.match.players) this.ensureView(p);
 
@@ -85,7 +89,8 @@ export class MatchClient {
 
   ensureView(p) {
     if (p === this.me || this.views.has(p.id)) return;
-    this.views.set(p.id, p.kind === 'dummy' ? new DummyView(this.scene, p) : new SoldierView(this.scene, p));
+    const rel = this.match.team && p.team === this.me.team ? 'ally' : 'enemy'; // 개인전은 모두 적
+    this.views.set(p.id, p.kind === 'dummy' ? new DummyView(this.scene, p) : new SoldierView(this.scene, p, rel));
   }
 
   savePrev() {
@@ -121,11 +126,13 @@ export class MatchClient {
     else if (cmd === 'next') s = (a.cur + 1) % n;
     else if (cmd === 'prev') s = (a.cur - 1 + n) % n;
     me.input.buttons = me.alive ? buttons : 0;
-    me.input.yaw = this.input.yaw;
-    me.input.pitch = this.input.pitch;
+    // 조준경 흔들림을 실제 조준 방향에 더한다 → 화면 가운데(레티클)와 탄착점이 항상 일치
+    me.input.yaw = this.input.yaw + this.sway.y;
+    me.input.pitch = this.input.pitch + this.sway.p;
     me.input.slot = me.alive ? s : -1;
 
     this.savePrev();
+    this.throwFX.savePrev(this.match.grenades);
     const events = this.match.step();
     for (const e of events) this.handle(e);
 
@@ -159,6 +166,8 @@ export class MatchClient {
           ? this.vm.muzzleWorld(this.sm.camera, this._v)
           : this.views.get(p.id)?.muzzleWorld(this._v) || this._v.set(e.from.x, e.from.y, e.from.z);
         if (mine) {
+          const kind = WEAPONS[e.weapon]?.kind;
+          this.hud.kickCross(kind === 'sniper' ? 16 : kind === 'shotgun' ? 12 : kind === 'pistol' ? 8 : 5);
           this.vm.onShot();
           this.sfx.shot(e.weapon);
           this.flash = 0.05;
@@ -269,6 +278,28 @@ export class MatchClient {
         }
         break;
       case 'dry': if (e.pid === me.id) this.sfx.dry(); break;
+      // ── 수류탄 · 연막탄 ──
+      case 'prime': if (e.pid === me.id) this.sfx.pin(); break;
+      case 'throw': {
+        const p = P(e.pid);
+        if (p === me) { this.sfx.toss(); this.hud.setWeapon(me.arsenal); }
+        else this.sfx.toss(this.spatial({ x: p.x, y: p.y + 1.4, z: p.z }, 25));
+        break;
+      }
+      case 'bounce': this.sfx.bounce(e.speed, this.spatial(e, 30)); break;
+      case 'explode': {
+        this.throwFX.explode(e.x, e.y, e.z, e.radius);
+        this.sfx.explode(this.spatial(e, 140));
+        const d = Math.hypot(e.x - this.sm.camera.position.x, e.y - this.sm.camera.position.y, e.z - this.sm.camera.position.z);
+        if (me.alive && d < 18) this.shake = Math.max(this.shake, 1 - d / 18);
+        break;
+      }
+      case 'smoke': {
+        const sm = m.smokes.find((s) => s.id === e.id);
+        if (sm) this.throwFX.smoke(sm);
+        this.sfx.smokePop(this.spatial(e, 40));
+        break;
+      }
       case 'end': {
         const r = this.resultFor();
         this.hud.showNotice(r === 'win' ? '승리!' : r === 'lose' ? '패배' : '무승부', r === 'win' ? 'gold big' : 'red big', 4);
@@ -346,8 +377,23 @@ export class MatchClient {
       if (this.smoothY == null || !me.mover.onGround || Math.abs(camY - this.smoothY) > 0.6) this.smoothY = camY;
       else this.smoothY += (camY - this.smoothY) * (1 - Math.exp(-dt * 20));
       const rp = lerp(pv.rp, a.recoilP, alpha), ry = lerp(pv.ry, a.recoilY, alpha);
+      // 조준경 흔들림: 숨쉬듯 천천히 8자. 앉으면 절반, 움직이면 크게
+      const sw = this.sway;
+      const wantK = this.scoped ? 1 : 0;
+      sw.k += (wantK - sw.k) * (1 - Math.exp(-dt * 6));
+      sw.t += dt;
+      const amp = 0.0024 * sw.k * (me.crouch > 0.5 ? 0.45 : 1) * (Math.hypot(me.mover.vx, me.mover.vz) > 0.5 ? 2.4 : 1) * (me.mover.onGround ? 1 : 3);
+      sw.y = amp * (Math.sin(sw.t * 0.83) + 0.35 * Math.sin(sw.t * 2.1));
+      sw.p = amp * 0.8 * (Math.sin(sw.t * 1.17 + 1) + 0.3 * Math.sin(sw.t * 2.7));
+      // 폭발 흔들림
+      let shx = 0, shy = 0;
+      if (this.shake > 0.001) {
+        const s = this.shake * this.shake;
+        shx = (Math.random() - 0.5) * 0.05 * s; shy = (Math.random() - 0.5) * 0.05 * s;
+        this.shake *= Math.exp(-dt * 5);
+      }
       cam.position.set(x, this.smoothY, z);
-      cam.rotation.set(clamp(this.input.pitch + rp, -1.55, 1.55), this.input.yaw - ry, 0);
+      cam.rotation.set(clamp(this.input.pitch + rp + sw.p + shy, -1.55, 1.55), this.input.yaw - ry + sw.y + shx, 0);
     } else if (this.deathInfo) {
       // 사망 시점: 그 자리에서 천천히 내려가며 처치한 적을 바라봄
       const d = this.deathInfo;
@@ -404,6 +450,9 @@ export class MatchClient {
       ads, speed: Math.hypot(me.mover.vx, me.mover.vz), onGround: me.mover.onGround, vy: me.mover.vy,
       lookDX: look.dx, lookDY: look.dy,
       state: a.state, timer: a.timer, drawTime: def.drawTime, reloadTime: def.reloadTime, kind: def.kind,
+      recoverTime: def.recoverTime,
+      // 저격총 노리쇠: 쏜 뒤 쿨다운 85%→35% 구간에서 한 번 당김
+      bolt: def.kind === 'sniper' && a.cooldown > 0 ? clamp((a.cooldown / (60 / def.rpm) - 0.35) / 0.5, 0, 1) : 0,
     });
     this.hud.setScope(scoped);
 
@@ -411,11 +460,15 @@ export class MatchClient {
     this.flashLight.position.copy(cam.position);
     this.flashLight.intensity = this.flash > 0 ? (this.scoped ? 1.2 : 6) : 0; // 조준경에선 주변 전체가 번쩍이지 않게
     this.effects.update(dt);
+    this.throwFX.sync(m.grenades, alpha, dt);
+    this.throwFX.update(dt, m.time + (this.paused ? 0 : alpha * DT));
+    tickShield(performance.now() / 1000);
+    this.hud.smoke(m.smokes.length ? m.smokeAt(cam.position) : 0);
 
     // HUD
     const ms = moveStateOf(me.mover);
     const spread = spreadOf(a, { moveState: ms, crouch: me.crouch });
-    this.hud.crosshair(def.kind === 'melee' ? 0.004 : spread, cam, ads || !me.alive);
+    this.hud.crosshair(def.kind === 'melee' ? 0.004 : spread, cam, ads || !me.alive, dt);
     const left = Math.max(0, m.timeLimit - m.time);
     if (m.team) this.hud.scoreTeam(m.scores.red, m.scores.blue, left, m.scoreLimit);
     else if (this.mode === 'ffa') {
@@ -431,7 +484,7 @@ export class MatchClient {
     this.hud.update(dt, {
       hp: Math.ceil(me.hp), slot, state: a.state, timer: a.timer, camera: cam,
       stats: this.mode === 'range' ? { ...me.stats, lastTTK: this.rangeStats.lastTTK } : null,
-      protect: me.alive && me.protectT > 0 && this.mode !== 'range',
+      protect: me.alive && me.protectT > 0 && this.mode !== 'range', protectT: me.protectT,
       debugText: this.debug ? [
         `FPS ${this.app.fps.toFixed(0)}  봇 ${m.players.filter((p) => p.bot).length}`,
         `위치 ${me.x.toFixed(2)}, ${me.y.toFixed(2)}, ${me.z.toFixed(2)}`,
@@ -456,7 +509,7 @@ export class MatchClient {
       const dx = p.x - eye.x, dy = p.y + 1.2 * crouchScale(p.crouch) - eye.y, dz = p.z - eye.z;
       const d = Math.hypot(dx, dy, dz);
       if (d > 90) continue;
-      if (!m.world.raycast(eye, { x: dx / d, y: dy / d, z: dz / d }, d)) this.visibleEnemies.add(p.id);
+      if (!m.world.raycast(eye, { x: dx / d, y: dy / d, z: dz / d }, d) && !m.smokeBlocks(eye, { x: p.x, y: p.y + 1.2, z: p.z })) this.visibleEnemies.add(p.id);
     }
   }
 
@@ -483,7 +536,7 @@ export class MatchClient {
       if (p === me || !p.alive || p.kind === 'dummy') continue;
       const head = { x: p.x, y: p.y + 1.95 * crouchScale(p.crouch), z: p.z };
       const ally = m.team && p.team === me.team;
-      const aimed = me.alive && rayEntity(o, d, p, maxT);
+      const aimed = me.alive && rayEntity(o, d, p, maxT) && !m.smokeBlocks(o, head); // 연막 너머 적은 이름표 없음
       if (ally) {
         // 아군: 벽 너머에서도 머리 위 ▼ 표시 + 이름 (팀전)
         if (Math.hypot(p.x - me.x, p.z - me.z) < 120) list.push({ id: p.id, name: p.name, team: 'ally', hp: p.hp, ally: true, pos: this._tmpVec(p.id, head) });
@@ -516,6 +569,7 @@ export class MatchClient {
   }
 
   dispose() {
+    this.throwFX.dispose();
     for (const v of this.views.values()) v.remove?.();
     this.views.clear();
     this.hud.clear();

@@ -9,6 +9,7 @@ export class HUD {
   constructor(root) {
     this.root = root;
     root.innerHTML = `
+      <div id="smoke-fog"></div>
       <div id="damage-flash"></div>
       <div id="scope"><div class="reticle"></div></div>
       <div id="dmg-dir"></div>
@@ -21,7 +22,8 @@ export class HUD {
       <div id="notice"></div>
       <div id="medal"></div>
       <div id="stats"></div>
-      <div id="protect">스폰 보호 중</div>
+      <div id="protect"><b>무적</b> <span>3.0</span></div>
+      <div id="protect-glow"></div>
       <div id="reload-bar"><span>재장전</span><div><i></i></div></div>
       <div id="hp-box">${ICON.soldier}<div class="hp-txt"><small>HP</small><b id="hp-val">100</b></div><div class="bar"><i id="hp-bar"></i></div></div>
       <div id="ammo-box"><div id="w-slots"></div><div id="w-name"></div>
@@ -46,6 +48,10 @@ export class HUD {
     this.medal = $('#medal');
     this.stats = $('#stats');
     this.protect = $('#protect');
+    this.protectTxt = $('#protect span');
+    this.protectGlow = $('#protect-glow');
+    this.smokeFog = $('#smoke-fog');
+    this.crossKick = 0;
     this.reloadBar = $('#reload-bar');
     this.reloadFill = $('#reload-bar i');
     this.hpVal = $('#hp-val');
@@ -76,11 +82,23 @@ export class HUD {
     this.scorebar.style.display = mode === 'range' ? 'none' : '';
   }
 
-  crosshair(spreadRad, camera, hidden) {
+  /** 조준선: 탄 퍼짐만큼 벌어지고, 쏠 때마다 순간적으로 더 벌어졌다 모인다 (kickCross) */
+  crosshair(spreadRad, camera, hidden, dt = 0.016) {
     const h = window.innerHeight;
-    const gap = 4 + (Math.tan(spreadRad) / Math.tan((camera.fov * Math.PI) / 360)) * (h / 2);
-    this.cross.style.setProperty('--gap', `${Math.min(gap, 140).toFixed(1)}px`);
+    this.crossKick *= Math.exp(-dt * 11);
+    const gap = 5 + (Math.tan(spreadRad) / Math.tan((camera.fov * Math.PI) / 360)) * (h / 2) + this.crossKick;
+    const g = Math.min(gap, 140).toFixed(1);
+    if (g !== this._gap) { this.cross.style.setProperty('--gap', `${g}px`); this._gap = g; }
     this.cross.classList.toggle('hidden', hidden);
+  }
+
+  /** 사격 반동: 총 종류별로 조준선이 벌어지는 양 (px) */
+  kickCross(px) { this.crossKick = Math.min(26, this.crossKick + px); }
+
+  /** 연막 속 화면 안개 (0~1) */
+  smoke(k) {
+    const v = k.toFixed(2);
+    if (v !== this._smoke) { this.smokeFog.style.opacity = v; this._smoke = v; }
   }
 
   setScope(on) { this.scope.classList.toggle('on', on); }
@@ -143,8 +161,11 @@ export class HUD {
   }
 
   setWeapon(arsenal) {
-    const html = arsenal.slots.map((s, i) =>
-      `<div class="slot${i === arsenal.cur ? ' on' : ''}"><b>${i + 1}</b>${s.def.short}</div>`).join('');
+    const html = arsenal.slots.map((s, i) => {
+      const nade = s.def.kind === 'throw';
+      const cls = `slot${i === arsenal.cur ? ' on' : ''}${nade ? ` nade ${s.def.type}` : ''}${nade && s.ammo <= 0 ? ' empty' : ''}`;
+      return `<div class="${cls}"><b>${i + 1}</b>${nade ? weaponIcon(s.def.id) : ''}${s.def.short}${nade ? `<small>×${s.ammo}</small>` : ''}</div>`;
+    }).join('');
     if (html !== this.last.slots) { this.wSlots.innerHTML = html; this.last.slots = html; }
   }
 
@@ -253,7 +274,7 @@ export class HUD {
     if (this.board._html !== full) { this.board.innerHTML = full; this.board._html = full; }
   }
 
-  update(dt, { hp, slot, state, timer, camera, stats, debugText, protect }) {
+  update(dt, { hp, slot, state, timer, camera, stats, debugText, protect, protectT = 0 }) {
     if (this.last.hp !== hp) {
       this.hpVal.textContent = hp;
       this.hpBar.style.width = `${hp}%`;
@@ -262,7 +283,7 @@ export class HUD {
     }
     const d = slot.def;
     if (this.last.wname !== d.name) { this.wName.textContent = d.name; this.last.wname = d.name; }
-    const mag = d.mag ? String(slot.ammo) : '∞';
+    const mag = d.kind === 'throw' ? String(slot.ammo) : d.mag ? String(slot.ammo) : '∞';
     const res = d.mag ? `/ ${slot.reserve}` : '';
     if (this.last.mag !== mag) {
       this.ammoMag.textContent = mag;
@@ -278,6 +299,8 @@ export class HUD {
     this.reloadBar.classList.toggle('show', reloading);
     if (reloading) this.reloadFill.style.width = `${(1 - timer / d.reloadTime) * 100}%`;
     this.protect.classList.toggle('show', !!protect);
+    this.protectGlow.classList.toggle('show', !!protect);
+    if (protect) { const t = Math.max(0, protectT).toFixed(1); if (this._pt !== t) { this.protectTxt.textContent = t; this._pt = t; } }
 
     if (this.hitT > 0 && (this.hitT -= dt) <= 0) this.hitmarker.className = '';
     if (this.noticeT > 0 && (this.noticeT -= dt) <= 0) this.notice.className = '';
@@ -323,6 +346,8 @@ export class HUD {
     this.medal.className = '';
     this.hitmarker.className = '';
     this.scope.classList.remove('on');
+    this.smoke(0);
+    this.crossKick = 0;
     this.hitT = this.noticeT = this.medalT = 0;
     this.last = {};
   }

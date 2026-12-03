@@ -66,8 +66,8 @@ test('0.4m 턱은 걸어서 올라감', () => {
   assert.ok(Math.abs(s.y - 0.4) < 1e-6, `y=${s.y}`);
 });
 
-test('0.9m 상자는 점프로 올라감, 1.4m 는 못 올라감', () => {
-  for (const [h, ok] of [[0.9, true], [1.4, false]]) {
+test('점프로 0.9~1.4m 상자는 넘고 1.6m 담장은 못 넘음', () => {
+  for (const [h, ok] of [[0.9, true], [1.1, true], [1.2, true], [1.4, true], [1.6, false], [2.6, false]]) {
     const w = flat([B(0, -7, 4, 10, h, 0, 'crate')]); const s = createMover(0, 0, 0);
     let jumped = false;
     run(s, w, (i, st) => {
@@ -191,4 +191,18 @@ test('앉은 표적은 머리 위치가 낮아짐', () => {
 
 function norm(v) { const l = Math.hypot(v.x, v.y, v.z); return { x: v.x / l, y: v.y / l, z: v.z / l }; }
 
+
+test('상자 앞 어느 거리에서 뛰어도 1.2m 낮은 벽을 넘음 (타이밍 관대)', () => {
+  // 벽 앞면 z=-2, 몸이 닿는 위치 z=-1.65. 닿기 3m 전부터 붙은 상태까지 여러 시점에 점프
+  for (const at of [1.3, 0.8, 0.2, -0.4, -1.0, -1.6]) {
+    const w = flat([B(0, -7, 4, 10, 1.2, 0, 'cwall_low')]); const s = createMover(0, 0, 3);
+    let jumped = false;
+    run(s, w, (i, st) => {
+      let b = BTN.FWD;
+      if (!jumped && st.z < at) { b |= BTN.JUMP; jumped = true; }
+      return b;
+    }, 0, 70);
+    assert.ok(Math.abs(s.y - 1.2) < 1e-6, `at=${at} y=${s.y}`);
+  }
+});
 console.log(`\n${passed} passed${process.exitCode ? ', 실패 있음' : ''}`);

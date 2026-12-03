@@ -194,4 +194,51 @@ export class Sfx {
     this._noise(t, 0.14, { freq: 350, gain: hard ? 0.6 : 0.35, dest });
     if (hard) this._tone(t, 0.12, { freq: 90, to: 40, gain: 0.5, dest });
   }
+
+  // ── 투척 무기 ──
+  /** 안전핀 뽑기: 금속 고리 딸깍 */
+  pin() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this._noise(t, 0.05, { type: 'bandpass', freq: 3200, q: 5, gain: 0.35 });
+    this._tone(t + 0.03, 0.06, { type: 'triangle', freq: 2400, to: 1800, gain: 0.12 });
+  }
+
+  /** 던지기: 바람 가르는 소리 */
+  toss(sp = null) {
+    if (!this.ctx || (sp && sp.vol < 0.02)) return;
+    const t = this.ctx.currentTime;
+    this._noise(t, 0.22, { type: 'bandpass', freq: 600, sweepTo: 2200, q: 1.5, gain: sp ? 0.35 : 0.45, attack: 0.05, dest: this._dest(sp) });
+  }
+
+  /** 수류탄이 바닥·벽에 부딪힘: 짧은 쇳소리 */
+  bounce(speed, sp = null) {
+    if (!this.ctx || (sp && sp.vol < 0.02)) return;
+    const t = this.ctx.currentTime;
+    const dest = this._dest(sp);
+    const g = Math.min(0.5, 0.12 + speed * 0.04);
+    this._noise(t, 0.05, { type: 'bandpass', freq: 2600 + Math.random() * 800, q: 6, gain: g, dest });
+    this._tone(t, 0.08, { type: 'triangle', freq: 1300 + Math.random() * 300, to: 900, gain: g * 0.35, dest });
+  }
+
+  /** 폭발: 날카로운 터짐 + 깊은 울림 + 잔향 */
+  explode(sp = null) {
+    if (!this.ctx || (sp && sp.vol < 0.005)) return;
+    const t = this.ctx.currentTime;
+    const dest = this._dest(sp ? { vol: Math.min(1, sp.vol * 1.6), pan: sp.pan } : null);
+    const far = sp ? 1 - sp.vol : 0;
+    this._noise(t, 0.35, { freq: 4200 - far * 3200, gain: 1, sweepTo: 400, dest });
+    this._noise(t, 1.6, { freq: 260, gain: 0.8, attack: 0.01, sweepTo: 60, dest });
+    this._tone(t, 0.5, { freq: 75, to: 28, gain: 1, dest });
+    this._noise(t + 0.05, 1.2, { type: 'bandpass', freq: 900, q: 0.8, gain: 0.18, attack: 0.08, sweepTo: 300, dest });
+  }
+
+  /** 연막 분출: 쉬익 하는 긴 바람 소리 */
+  smokePop(sp = null) {
+    if (!this.ctx || (sp && sp.vol < 0.02)) return;
+    const t = this.ctx.currentTime;
+    const dest = this._dest(sp);
+    this._noise(t, 0.12, { type: 'bandpass', freq: 1500, q: 2, gain: 0.4, dest });
+    this._noise(t + 0.05, 2.2, { type: 'highpass', freq: 2500, sweepTo: 1200, gain: 0.32, attack: 0.15, dest });
+  }
 }

@@ -15,6 +15,7 @@ import { loadSettings, saveSettings } from './settings.js';
 import { loadProfile, saveProfile, recordMatch, buy } from './profile.js';
 import { MAPS, BATTLE_MAPS } from '../shared/maps/index.js';
 import { WEAPONS, DEFAULT_LOADOUT } from '../shared/weapons.js';
+import { DIFFICULTY, DIFF_ORDER } from '../shared/bots/Bot.js';
 
 const $ = (s) => document.querySelector(s);
 const BOT_NAMES = ['블랙독', 'Kestrel', '스톰', 'Rook', '팔콘', 'Echo_21', 'Sable', '서리', 'Flint', 'Orbit', '번개', 'Mako', 'Wraith', 'Cobalt_9', 'Atlas', 'Hex', '타이거', 'Jinx', 'Bishop', '레드펄스'];
@@ -170,6 +171,10 @@ export class App {
     this.overlay.querySelector('input').focus();
   }
 
+  /** 봇 난이도 (로비·방 공용, 마지막 선택 기억) */
+  get botDiff() { const v = localStorage.getItem('strikeline.botDiff'); return DIFFICULTY[v] ? v : 'normal'; }
+  setBotDiff(v) { if (DIFFICULTY[v]) localStorage.setItem('strikeline.botDiff', v); }
+
   closeOverlay() { this.overlay.innerHTML = ''; }
 
   // ───────────────────────── 방 ─────────────────────────
@@ -177,7 +182,7 @@ export class App {
     this.room = {
       id: 1000 + ((Math.random() * 9000) | 0),
       mode: 'tdm', mapId: 'warehouse', size: 4, scoreLimit: 40, timeLimit: 600,
-      difficulty: 'normal', myTeam: 'red', bots: [], chat: [], nextBot: 1,
+      difficulty: this.botDiff, myTeam: 'red', bots: [], chat: [], nextBot: 1,
     };
     this.fillBots();
     this.chat({ sys: true, text: `${this.profile.name} 님이 방을 만들었습니다.` });
@@ -244,7 +249,7 @@ export class App {
     if (key === 'size') r.size = cycle(r.mode === 'tdm' ? O.tdmSize : O.ffaSize, r.size);
     if (key === 'score') r.scoreLimit = cycle(r.mode === 'tdm' ? O.tdmScore : O.ffaScore, r.scoreLimit);
     if (key === 'time') r.timeLimit = cycle(O.time, r.timeLimit);
-    if (key === 'diff') { r.difficulty = cycle(O.diff, r.difficulty); r.bots.forEach((b) => { b.difficulty = r.difficulty; }); }
+    if (key === 'diff') { r.difficulty = cycle(O.diff, r.difficulty); r.bots.forEach((b) => { b.difficulty = r.difficulty; }); this.setBotDiff(r.difficulty); }
     this.fillBots();
     this.show('room');
   }
@@ -325,7 +330,7 @@ export class App {
   // ───────────────────────── 이벤트 ─────────────────────────
   onClick(e) {
     this.sfx.unlock();
-    const t = e.target.closest('[data-nav],[data-act],[data-opt],[data-add],[data-kick],[data-diff],[data-tab],[data-cat],[data-sel],[data-char],[data-buy],[data-shop]');
+    const t = e.target.closest('[data-nav],[data-act],[data-opt],[data-add],[data-kick],[data-diff],[data-bdiff],[data-tab],[data-cat],[data-sel],[data-char],[data-buy],[data-shop]');
     if (!t || t.disabled) return;
     const d = t.dataset;
     if (!this.match) this.sfx.click();
@@ -349,10 +354,10 @@ export class App {
       if (i >= 0) this.chat({ sys: true, text: `${r.bots[i].name} 님이 방에서 나갔습니다.` }), r.bots.splice(i, 1);
       return this.show('room');
     }
+    if (d.bdiff) { this.setBotDiff(d.bdiff); return this.show(this.screen); }
     if (d.diff) {
       const b = this.room.bots.find((x) => x.id === Number(d.diff));
-      const order = ['easy', 'normal', 'hard'];
-      if (b) b.difficulty = order[(order.indexOf(b.difficulty) + 1) % 3];
+      if (b) b.difficulty = DIFF_ORDER[(DIFF_ORDER.indexOf(b.difficulty) + 1) % DIFF_ORDER.length];
       return this.show('room');
     }
     if (d.tab) { this.armory.tab = d.tab; this.armory.char = null; return this.show('armory'); }
