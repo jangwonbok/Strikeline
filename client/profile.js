@@ -13,7 +13,7 @@ export const XP_PER_LEVEL = 600;
 const BLANK = () => ({
   name: '',
   xp: 0,
-  charId: 4,
+  charId: 0, // 기본 캐릭터 = 레이븐
   loadout: [...DEFAULT_LOADOUT],
   coins: 12500,
   gems: 250,
@@ -35,8 +35,8 @@ export function loadProfile() {
   p.loadout[2] = 'knife';
   // 기본 지급 무기는 항상 보유, 장착 중인 무기·캐릭터도 보유로 (이전 저장 데이터 호환)
   p.owned.weapons = [...new Set([...p.owned.weapons, ...FREE_WEAPONS(), ...p.loadout])];
-  // 세라 추가 전 저장 데이터: 한 번만 세라로 바꿔 시안처럼 로비에 세운다
-  if (!p.sera) { p.charId = 4; p.sera = true; }
+  // 기본 캐릭터를 레이븐으로 (이전에 세라로 맞춰진 프로필도 한 번만 레이븐으로)
+  if (!p.ravenV1) { p.charId = 0; p.ravenV1 = true; }
   p.owned.chars = [...new Set([...p.owned.chars, ...FREE_CHARS, p.charId])];
   return p;
 }

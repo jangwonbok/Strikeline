@@ -36,7 +36,7 @@
 - 그래픽 4차: 후처리 `client/render/PostFX.js`(three 기본 패스: GTAO·ACES·색보정·비네트, MSAA 4x, 설정 '고품질 그래픽'),
   풍화 셰이더 `weathering.js`(흙때·빗물 자국·얼룩), 창문 달린 골목 건물·맵 안 건물 꾸미기 `Buildings.js`.
   그림자 맵은 2048 고정 (4096 은 측정상 프레임 10배 느림).
-- 캐릭터 5차: 세라(charId 4, 기본·무료) = `models/female_specops.glb` (자체 리그, 뼈 이름 매핑 `soldierModel.js` SOURCES),
+- 캐릭터 5차: 세라(charId 4, 무료. 기본 캐릭터는 레이븐 charId 0, 2026-12-03) = `models/female_specops.glb` (자체 리그, 뼈 이름 매핑 `soldierModel.js` SOURCES),
   1인칭 손 = `models/first_person_arms.glb` → `fpsArms.js` (어깨 고정 + 손목 IK + 손가락·손바닥 방향 기저 회전 + 손가락 말기),
   총별 손 위치는 `Viewmodel.js` anchor(위치, 손가락 방향, 손바닥 방향). 모두 Sketchfab CC BY (DJMaesen) → CREDITS.md.
   public/assets 는 Vite 감시 제외 (큰 파일 복사 중 EBUSY 로 서버가 죽음).
