@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+.env
+.env.*
+.claude/settings.local.json
+
+# 원본 에셋 (110MB, 압축본은 public/assets)
+assets-src/
